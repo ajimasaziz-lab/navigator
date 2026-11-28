@@ -1,11 +1,25 @@
 --[[
     Navigator Loader (auto jalan lagi setelah rejoin / pindah server)
     Execute script ini SEKALI di executor. Tidak perlu mengubah file di GitHub.
+    Versi ini menampilkan notifikasi di layar di setiap langkah.
 ]]
 
 local SRC = [==[
 local SRC = ...
 local LINK = "https://raw.githubusercontent.com/ajimasaziz-lab/navigator/refs/heads/main/navigator.luau"
+
+local function info(msg)
+    print("[Navigator] " .. msg)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Navigator Loader",
+            Text = msg,
+            Duration = 5,
+        })
+    end)
+end
+
+info("Loader mulai...")
 
 local env = (getgenv and getgenv()) or _G
 local queueteleport = queue_on_teleport
@@ -21,33 +35,52 @@ if queueteleport and not env.__NavQueueHooked then
             queueteleport("loadstring(" .. string.format("%q", SRC) .. ")(" .. string.format("%q", SRC) .. ")")
         end
     end)
+    info("Auto-rejoin aktif")
 elseif not queueteleport then
-    warn("[Navigator] Executor tidak mendukung queue_on_teleport, auto-rejoin tidak aktif")
+    info("Executor TIDAK mendukung queue_on_teleport (auto-rejoin mati)")
 end
 
--- 2) Tunggu game selesai loading
+-- 2) Tunggu game & karakter selesai loading
 if not game:IsLoaded() then game.Loaded:Wait() end
-local Players = game:GetService("Players")
-local lp = Players.LocalPlayer
-if not lp.Character then lp.CharacterAdded:Wait() end
+local lp = game:GetService("Players").LocalPlayer
+if not lp.Character then
+    info("Menunggu karakter...")
+    lp.CharacterAdded:Wait()
+end
 
--- 3) Ambil & jalankan Navigator dari GitHub
+-- 3) Ambil Navigator dari GitHub
+info("Mengambil script dari GitHub...")
 local ok, code = pcall(function() return game:HttpGet(LINK) end)
 if not ok or type(code) ~= "string" or code == "" then
-    warn("[Navigator] Gagal mengambil script dari GitHub: " .. tostring(code))
+    info("GAGAL ambil dari GitHub: " .. tostring(code))
     return
 end
+info("Berhasil ambil (" .. #code .. " karakter)")
 
+-- 4) Compile
 local fn, err = loadstring(code)
 if not fn then
-    warn("[Navigator] Script error: " .. tostring(err))
+    info("Script ERROR (compile): " .. tostring(err))
     return
 end
 
+-- 5) Jalankan
 local runOk, runErr = pcall(fn)
-if not runOk then
-    warn("[Navigator] Error saat menjalankan: " .. tostring(runErr))
+if runOk then
+    info("Navigator berhasil dijalankan")
+else
+    info("ERROR saat jalan: " .. tostring(runErr))
 end
 ]==]
 
-loadstring(SRC)(SRC)
+local f, e = loadstring(SRC)
+if not f then
+    warn("[Navigator] Loader rusak: " .. tostring(e))
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Navigator Loader", Text = "Loader rusak: " .. tostring(e), Duration = 8,
+        })
+    end)
+    return
+end
+f(SRC)
